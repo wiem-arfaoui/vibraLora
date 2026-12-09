@@ -1,0 +1,184 @@
+{
+  "info": {
+    "name": "VibraLoRa – API REST ChirpStack",
+    "description": "Démonstration de l'API REST de ChirpStack (conteneur rest-api, port 8090).\n\nAvant de lancer : ouvrir l'onglet Variables de la collection (ou l'environnement VibraLoRa) et coller le jeton d'API dans `token` (valeur CHIRPSTACK_API_TOKEN du fichier .env, jamais publiée).\n\nLancer les dossiers dans l'ordre (Runner) : les premières requêtes mémorisent les identifiants utilisés par les suivantes.\n\n1. Consultation : organisation, passerelle, application, les 3 pompes, profil LoRaWAN.\n2. Ordre au capteur : mettre en file le downlink « mode diagnostic » (FPort 10, octet 0x01), le voir, le retirer.\n3. Sécurité : sans jeton ou avec un faux jeton, l'API refuse (HTTP 401).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]
+  },
+  "variable": [
+    {"key": "url", "value": "http://localhost:8090"},
+    {"key": "token", "value": ""},
+    {"key": "devEui", "value": "70b3d57ed0000002", "description": "pompe2"},
+    {"key": "tenantId", "value": ""},
+    {"key": "applicationId", "value": ""},
+    {"key": "deviceProfileId", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "1. Consultation",
+      "item": [
+        {
+          "name": "Organisation (tenant)",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/tenants?limit=10",
+            "description": "Liste des organisations. ChirpStack en crée une par défaut ; on mémorise son identifiant."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200 (jeton accepté)', () => pm.response.to.have.status(200));",
+            "const tenant = pm.response.json().result[0];",
+            "pm.test('Une organisation existe', () => pm.expect(tenant).to.exist);",
+            "pm.collectionVariables.set('tenantId', tenant.id);"
+          ]}}]
+        },
+        {
+          "name": "Passerelles",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/gateways?tenantId={{tenantId}}&limit=10",
+            "description": "La passerelle simulée (gateway_sim), enregistrée par config/chirpstack/provisionner.py."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "const noms = pm.response.json().result.map(g => g.name);",
+            "pm.test('La passerelle de la station est enregistrée', () => pm.expect(noms).to.include('passerelle-station'));"
+          ]}}]
+        },
+        {
+          "name": "Application VibraLoRa",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/applications?tenantId={{tenantId}}&limit=10",
+            "description": "L'application regroupe les capteurs ; son identifiant apparaît dans les topics MQTT application/{id}/device/..."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "const app = pm.response.json().result.find(a => a.name === 'VibraLoRa');",
+            "pm.test('Application VibraLoRa trouvée', () => pm.expect(app).to.exist);",
+            "pm.collectionVariables.set('applicationId', app.id);"
+          ]}}]
+        },
+        {
+          "name": "Les 3 pompes (appareils)",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/devices?applicationId={{applicationId}}&limit=10",
+            "description": "Un appareil LoRaWAN par pompe, tous avec le même profil « Capteur vibration »."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "const pompes = pm.response.json().result;",
+            "pm.test('3 pompes enregistrées', () => pm.expect(pompes.map(d => d.name).sort()).to.eql(['pompe1', 'pompe2', 'pompe3']));",
+            "pm.test('Même profil pour les 3', () => pompes.forEach(d => pm.expect(d.deviceProfileName).to.eql('Capteur vibration')));",
+            "pompes.forEach(d => console.log(d.name, d.devEui, 'dernier message :', d.lastSeenAt));"
+          ]}}]
+        },
+        {
+          "name": "Détail de la pompe 2",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/devices/{{devEui}}",
+            "description": "skipFcntCheck = false : le contrôle du compteur de trames est actif (protection contre le rejeu)."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "const device = pm.response.json().device;",
+            "pm.test('Anti-rejeu actif (skipFcntCheck = false)', () => pm.expect(device.skipFcntCheck).to.eql(false));",
+            "pm.collectionVariables.set('deviceProfileId', device.deviceProfileId);"
+          ]}}]
+        },
+        {
+          "name": "Profil LoRaWAN du capteur",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/device-profiles/{{deviceProfileId}}",
+            "description": "Le modèle de capteur : plan EU868, LoRaWAN 1.0.3, activation OTAA."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "const p = pm.response.json().deviceProfile;",
+            "pm.test('EU868', () => pm.expect(p.region).to.eql('EU868'));",
+            "pm.test('LoRaWAN 1.0.3', () => pm.expect(p.macVersion).to.eql('LORAWAN_1_0_3'));",
+            "pm.test('Activation OTAA', () => pm.expect(p.supportsOtaa).to.eql(true));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "2. Ordre au capteur (downlink)",
+      "item": [
+        {
+          "name": "Demander le mode diagnostic",
+          "request": {
+            "method": "POST",
+            "url": "{{url}}/api/devices/{{devEui}}/queue",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"queueItem\": {\n    \"confirmed\": false,\n    \"fPort\": 10,\n    \"data\": \"AQ==\"\n  }\n}"},
+            "description": "Même ordre que celui du processor (via MQTT command/down), mais par l'API REST : FPort 10, données 0x01 (AQ== en base64) = mode diagnostic. ChirpStack le garde en file et l'envoie juste après le prochain uplink du capteur (classe A)."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200 : ordre mis en file', () => pm.response.to.have.status(200));",
+            "pm.test('Identifiant de l\\'ordre renvoyé', () => pm.expect(pm.response.json().id).to.be.a('string'));"
+          ]}}]
+        },
+        {
+          "name": "Voir la file d'attente",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}/api/devices/{{devEui}}/queue",
+            "description": "Ordres en attente. Si la pompe tourne, l'ordre peut déjà être parti (file vide)."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "console.log('ordres en attente :', pm.response.json().totalCount);"
+          ]}}]
+        },
+        {
+          "name": "Vider la file d'attente",
+          "request": {
+            "method": "DELETE",
+            "url": "{{url}}/api/devices/{{devEui}}/queue",
+            "description": "Annule les ordres non encore envoyés."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 200 : file vidée', () => pm.response.to.have.status(200));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "3. Sécurité",
+      "item": [
+        {
+          "name": "Sans jeton : refusé",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "url": "{{url}}/api/devices?applicationId={{applicationId}}&limit=10",
+            "description": "Aucun jeton : l'API refuse de lister les appareils."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 401 (non authentifié)', () => pm.response.to.have.status(401));"
+          ]}}]
+        },
+        {
+          "name": "Faux jeton : refusé",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "faux.jeton.pirate", "type": "string"}]},
+            "method": "POST",
+            "url": "{{url}}/api/devices/{{devEui}}/queue",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"queueItem\": {\"confirmed\": false, \"fPort\": 10, \"data\": \"AQ==\"}\n}"},
+            "description": "Un attaquant sans jeton valide ne peut pas envoyer d'ordre au capteur."
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('HTTP 401 : ordre refusé', () => pm.response.to.have.status(401));"
+          ]}}]
+        }
+      ]
+    }
+  ]
+}

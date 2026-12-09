@@ -38,7 +38,7 @@ matériel n'est nécessaire.
 - [ ] IA (Random Forest)
 - [x] Scénario de démo 3 pompes (saine -> défaut naissant -> sévère -> retour normal)
 - [x] Simulation complète automatique de tout le projet avec bilan OK / ÉCHEC
-- [ ] Collection Postman
+- [x] Collection Postman (API REST ChirpStack) et accès MQTT Explorer en lecture seule
 
 ## Installation
 
@@ -190,6 +190,36 @@ python -m tests.simulation_complete
 python -m node_sim.scenario
 # et suivre http://localhost:3000 (Grafana) en parallèle.
 ```
+
+### Postman : l'API REST de ChirpStack
+
+Collection : `docs/postman/VibraLoRa.postman_collection.json` (Postman -> Import).
+Coller le jeton d'API (`CHIRPSTACK_API_TOKEN` de `.env`) dans la variable `token`
+de la collection, puis lancer la collection entière (Run) : 11 requêtes, 21 tests.
+
+| Dossier | Ce qui est montré |
+|---|---|
+| 1. Consultation | organisation, passerelle, application, les 3 pompes, profil EU868 / LoRaWAN 1.0.3 / OTAA, anti-rejeu actif |
+| 2. Ordre au capteur | mettre en file le downlink « mode diagnostic » (FPort 10, `AQ==` = 0x01), voir la file, la vider |
+| 3. Sécurité | sans jeton ou avec un faux jeton : HTTP 401 |
+
+En ligne de commande : `npx newman run docs/postman/VibraLoRa.postman_collection.json --env-var token=...`
+
+### MQTT Explorer : voir les messages passer (lecture seule)
+
+Nouvelle connexion :
+
+| Champ | Valeur |
+|---|---|
+| Host / Port | `localhost` / `8883` |
+| Encryption (tls) | activé, *Validate certificate* activé |
+| Advanced -> Certificates -> Server Certificate (CA) | `config/mosquitto/certs/ca.crt` |
+| Username / Password | `lecteur` / `MQTT_LECTEUR_MOT_DE_PASSE` de `.env` |
+
+On voit en direct `application/{id}/device/{devEui}/event/up` (uplinks déchiffrés
+par ChirpStack, en JSON) et `.../command/down` (ordres du processor).
+Sécurité : le compte `lecteur` voit tout mais ne peut rien publier (ACL) ;
+un message publié depuis MQTT Explorer n'arrive nulle part.
 
 ## Structure du dépôt
 
