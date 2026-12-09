@@ -1,0 +1,227 @@
+<title>Pipeline VibraLoRa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work : schéma technique pour le rapport et la soutenance
+   IDEA un plan de métro : la donnée voyage sur une ligne, les couches sont des stations
+   PICTURE ligne bleue montante, ligne rouge descendante, branche verte de stockage, sur trois zones = trois lieux réels
+   COLOUR blanc, encre quasi noire, bleu #0a5cff (montée), rouge #e6261f (descente), vert #00a05a (stockage), ambre pour le capteur
+   TYPE Figtree 800 + Figtree
+   LAYOUT titre en haut, schéma pleine largeur, puis étapes en deux colonnes et deux tableaux ; sur téléphone, schéma défilable */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#14161a,#e8eaee);--mute:light-dark(#5b6170,#9aa1ad);--rule:light-dark(#dcdee3,#2a303a);--up:light-dark(#0a5cff,#5b93ff);--down:light-dark(#e6261f,#ff5a52);--store:light-dark(#00a05a,#2fd08a);--amber:#ffb400;--zA:light-dark(#fbf3dc,#1c1a12);--zB:light-dark(#eaf1ff,#111a2b);--zC:light-dark(#f2f4f6,#151a21);--card:light-dark(#f7f8fa,#151a21)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 10px}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;font-weight:800;margin:0 0 14px}
+.lead{font-size:17px;max-width:62ch;color:var(--ink);margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin:18px 0 10px;font-size:14px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.sw{display:inline-block;width:28px;height:8px;border-radius:4px}
+.ring{display:inline-block;width:16px;height:16px;border-radius:50%;border:3px solid var(--ink)}
+.ring.sim{border-style:dashed}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.fig{min-width:880px}
+.fig svg{display:block;width:100%;height:auto}
+svg text{font-family:Figtree,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke-width:4px;stroke-linejoin:round}
+.zA{fill:var(--zA)}.zB{fill:var(--zB)}.zC{fill:var(--zC)}
+.tA{stroke:var(--zA)}.tB{stroke:var(--zB)}.tC{stroke:var(--zC)}
+.m{fill:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px 48px}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--rule)}
+ol li::before{content:counter(s);font-weight:800;font-size:15px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff}
+ol.up li::before{background:var(--up)}
+ol.down{counter-reset:s 6}
+ol.down li::before{background:var(--down)}
+.pre{font-size:15px;color:var(--mute);margin:0 0 6px}
+code{font-size:14px;background:var(--card);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:800;padding:10px 12px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{font-weight:600}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:10px;white-space:nowrap}
+.sim{background:color-mix(in srgb,var(--amber) 28%,transparent)}
+.reel{background:color-mix(in srgb,var(--store) 22%,transparent)}
+.note{margin-top:16px;padding:14px 16px;background:var(--card);border-left:4px solid var(--up);font-size:15px}
+.foot{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}th,td{padding:8px 6px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:grid;grid-template-columns:7.5em 1fr;gap:10px;border:0;padding:4px 0}.stack td::before{content:attr(data-l);font-weight:600;color:var(--mute)}}
+</style>
+
+<div class="band"><div class="wrap">
+<h1>Pipeline VibraLoRa</h1>
+<p class="lead">Une vibration de pompe monte jusqu'à l'alerte par la ligne bleue. Si une anomalie est suspectée, l'ordre « mode diagnostic » redescend jusqu'au capteur par la ligne rouge. Les trois zones de fond sont les trois lieux où se trouverait chaque élément dans la réalité.</p>
+<div class="legend">
+<span><i class="sw" style="background:var(--up)"></i>Montée (uplink)</span>
+<span><i class="sw" style="background:var(--down)"></i>Descente (downlink)</span>
+<span><i class="sw" style="background:var(--store)"></i>Stockage et affichage</span>
+<span><i class="ring"></i>Vrai logiciel</span>
+<span><i class="ring sim"></i>Simulé en Python</span>
+</div>
+<div class="scroll"><div class="fig">
+<svg viewBox="0 0 1200 545" role="img" aria-label="Schéma du pipeline VibraLoRa : capteur, passerelle, ChirpStack, Mosquitto, processor, InfluxDB, Grafana">
+<defs>
+<marker id="aUp" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--up)"/></marker>
+<marker id="aDn" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--down)"/></marker>
+<marker id="aSt" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--store)"/></marker>
+</defs>
+<!-- trois lieux réels -->
+<rect class="zA" x="0" y="0" width="330" height="545"/>
+<rect class="zB" x="330" y="0" width="230" height="545"/>
+<rect class="zC" x="560" y="0" width="640" height="545"/>
+<text class="tA" x="20" y="34" font-size="17" font-weight="800">Station de pompage</text>
+<text class="tA m" x="20" y="54" font-size="13">sur le terrain, isolée, sans Internet</text>
+<text class="tB" x="348" y="34" font-size="17" font-weight="800">Point haut du site</text>
+<text class="tB m" x="348" y="54" font-size="13">toit, château d'eau, pylône</text>
+<text class="tC" x="580" y="34" font-size="17" font-weight="800">Serveur central de la société d'eau</text>
+<text class="tC m" x="580" y="54" font-size="13">Docker Compose (data center ou cloud)</text>
+
+<!-- lignes -->
+<line x1="110" y1="250" x2="1040" y2="250" stroke="var(--up)" stroke-width="10" stroke-linecap="round"/>
+<line x1="110" y1="300" x2="1040" y2="300" stroke="var(--down)" stroke-width="10" stroke-linecap="round"/>
+<path d="M1040 318V440H660" fill="none" stroke="var(--store)" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<g id="fleches"></g>
+
+<!-- libellés des liaisons -->
+<g font-size="13" font-weight="600" text-anchor="middle">
+<text class="tA" x="250" y="236">Radio LoRa 868 MHz · AES-128 + MIC</text>
+<text class="tB" x="552" y="236">UDP Semtech :1700</text>
+<text class="tC" x="755" y="236">publish event/up</text>
+<text class="tC" x="945" y="236">livre event/up</text>
+<text class="tA" x="250" y="330">fenêtre de réception (classe A)</text>
+<text class="tB" x="552" y="330">PULL_RESP</text>
+<text class="tC" x="755" y="330">livre command/down</text>
+<text class="tC" x="945" y="330">publish command/down</text>
+<text class="tC" x="1054" y="384" text-anchor="start">écrit</text>
+<text class="tC" x="945" y="428">lit</text>
+<text class="tC" x="755" y="428">affiche</text>
+</g>
+<g id="stations"></g>
+
+<!-- dessin : moteur + pompe + capteur -->
+<g transform="translate(40 420)">
+<rect x="0" y="12" width="120" height="56" rx="8" fill="#8d96a3"/>
+<rect x="0" y="12" width="120" height="14" rx="6" fill="#a9b1bc"/>
+<g fill="#6f7884"><rect x="18" y="16" width="4" height="48"/><rect x="34" y="16" width="4" height="48"/><rect x="50" y="16" width="4" height="48"/><rect x="66" y="16" width="4" height="48"/><rect x="82" y="16" width="4" height="48"/></g>
+<rect x="120" y="34" width="34" height="12" fill="#6f7884"/>
+<circle cx="190" cy="40" r="36" fill="#3d6fb8"/><circle cx="190" cy="40" r="14" fill="#2b5290"/>
+<rect x="100" y="0" width="16" height="16" rx="3" fill="var(--amber)" stroke="#14161a" stroke-width="2"/>
+<text class="tA" x="60" y="94" font-size="13" text-anchor="middle">moteur</text>
+<text class="tA" x="190" y="94" font-size="13" text-anchor="middle">pompe</text>
+<text class="tA" x="124" y="-6" font-size="13">capteur sur le palier</text>
+</g>
+<!-- dessin : antenne de la passerelle -->
+<g transform="translate(445 380)" stroke="var(--ink)" fill="none" stroke-width="3" stroke-linecap="round">
+<path d="M0 150V40M-22 150L0 40L22 150M-14 110H14M-18 130H18"/>
+<path d="M-20 18a28 28 0 0 1 40 0M-32 6a44 44 0 0 1 64 0" stroke="var(--up)"/>
+<circle cx="0" cy="34" r="6" fill="var(--ink)"/>
+</g>
+</svg>
+</div></div>
+</div></div>
+
+<div class="band" style="padding-top:8px"><div class="wrap cols">
+<div>
+<h2>La montée : de la vibration à l'alerte</h2>
+<p class="pre">Au démarrage, chaque capteur fait un Join OTAA (Join Request signé avec l'AppKey, Join Accept chiffré) et calcule ses clés de session NwkSKey et AppSKey. L'AppKey ne circule jamais.</p>
+<ol class="up">
+<li><div>Le capteur lit 1 s de vibration (12 000 points) et calcule RMS, crête, facteur de crête, Kurtosis et température : un résumé de <b>19 octets</b>.</div></li>
+<li><div>Il chiffre le résumé avec l'AppSKey (AES-128), signe la trame avec la NwkSKey (MIC AES-CMAC), ajoute le compteur FCnt et émet en LoRa.</div></li>
+<li><div>La passerelle capte la trame, ajoute RSSI et SNR et la transmet en UDP Semtech (<code>PUSH_DATA</code>). Elle n'a aucune clé : elle ne lit rien.</div></li>
+<li><div>ChirpStack vérifie le MIC (trame falsifiée rejetée) et le FCnt (rejeu rejeté), déchiffre, puis <b>publie</b> le JSON sur <code>application/{app}/device/{devEui}/event/up</code>.</div></li>
+<li><div>Mosquitto, le <b>broker</b>, vérifie TLS, mot de passe et droits (ACL), puis livre le message à chaque abonné.</div></li>
+<li><div>Le processor, <b>abonné</b>, décode le résumé, applique la fenêtre glissante, les seuils et l'hystérésis (NORMAL, SURVEILLANCE, ALERTE) et écrit dans InfluxDB, que Grafana affiche.</div></li>
+</ol>
+</div>
+<div>
+<h2>La descente : la boucle adaptative</h2>
+<p class="pre">Le capteur est en classe A : il n'écoute que juste après avoir parlé. Un ordre attend donc le prochain uplink.</p>
+<ol class="down">
+<li><div>L'état passe en SURVEILLANCE ou ALERTE : le processor <b>publie</b> <code>{"fPort":10,"data":"AQ=="}</code> (commande 0x01) sur <code>…/command/down</code>.</div></li>
+<li><div>ChirpStack, <b>abonné</b> à ce topic, met l'ordre en file, le chiffre et l'envoie à la passerelle (<code>PULL_RESP</code>) juste après le prochain uplink.</div></li>
+<li><div>Le capteur vérifie le MIC et le FCnt du downlink, puis passe en mode diagnostic : 4096 échantillons bruts en <b>41 fragments</b> de 204 octets (FPort 2), qui remontent par la ligne bleue.</div></li>
+<li><div>Le processor réassemble le bloc et fait l'analyse d'enveloppe + FFT (pics BPFO, BSF, BPFI), puis l'IA : l'alerte est confirmée et la pièce défaillante nommée.</div></li>
+<li><div>Le bloc envoyé, le capteur revient seul en mode normal (résumés de 19 octets) : la bande passante radio est économisée.</div></li>
+</ol>
+</div>
+</div></div>
+
+<div class="band" style="padding-top:8px"><div class="wrap">
+<h2>Qui publie, qui s'abonne</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Client MQTT</th><th>Utilisateur (ACL)</th><th>Publisher : publie sur</th><th>Subscriber : s'abonne à</th></tr></thead>
+<tbody>
+<tr><td data-l="Client">ChirpStack</td><td data-l="Utilisateur"><code>chirpstack</code></td><td data-l="Publie">uplinks déchiffrés <code>application/…/event/up</code> (et <code>event/join</code>)</td><td data-l="S'abonne">ordres <code>application/…/command/down</code></td></tr>
+<tr><td data-l="Client">Processor (Python)</td><td data-l="Utilisateur"><code>processor</code></td><td data-l="Publie">ordres <code>application/…/command/down</code> uniquement</td><td data-l="S'abonne"><code>application/+/device/+/event/up</code></td></tr>
+<tr><td data-l="Client">MQTT Explorer, tableau de bord</td><td data-l="Utilisateur"><code>lecteur</code></td><td data-l="Publie">rien : interdit par l'ACL</td><td data-l="S'abonne"><code>application/#</code> en lecture seule</td></tr>
+<tr><td data-l="Client">Gateway Bridge (version Docker)</td><td data-l="Utilisateur"><code>chirpstack</code></td><td data-l="Publie">trames reçues <code>eu868/gateway/…/event/up</code></td><td data-l="S'abonne">trames à émettre <code>eu868/gateway/…/command/down</code></td></tr>
+<tr><td data-l="Client">Mosquitto</td><td data-l="Utilisateur">—</td><td data-l="Publie" colspan="2">Le <b>broker</b> : ni publisher ni subscriber. Il reçoit chaque publication et la distribue aux abonnés autorisés (TLS port 8883, mot de passe, ACL).</td></tr>
+</tbody></table></div>
+<p class="foot">Le capteur et la passerelle ne parlent pas MQTT : le capteur utilise LoRa, la passerelle le protocole UDP Semtech.</p>
+</div></div>
+
+<div class="band" style="padding-top:8px"><div class="wrap">
+<h2>Ce qui est simulé, et où serait chaque partie en vrai</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Partie</th><th>Dans VibraLoRa</th><th>Comment</th><th>Dans la réalité</th></tr></thead>
+<tbody>
+<tr><td data-l="Partie">Vibrations</td><td data-l="Projet"><span class="tag reel">vraies mesures</span></td><td data-l="Comment">Fichiers CWRU : un vrai banc d'essai (moteur 2 HP, roulements SKF 6205 sains et abîmés, 12 kHz), rejoués en boucle.</td><td data-l="Réalité">Accéléromètre piézo ou MEMS vissé sur le palier du moteur, côté accouplement.</td></tr>
+<tr><td data-l="Partie">Capteur</td><td data-l="Projet"><span class="tag sim">simulé</span> <code>node_sim/</code></td><td data-l="Comment">Un programme Python par pompe : calcule le résumé, chiffre, signe et compte les trames comme le ferait le microcontrôleur.</td><td data-l="Réalité">Boîtier étanche sur la pompe : microcontrôleur + puce radio LoRa (ex. STM32WL ou SX1262), pile 3,6 V, clés dans un composant sécurisé (ATECC608).</td></tr>
+<tr><td data-l="Partie">Température</td><td data-l="Projet"><span class="tag sim">simulée</span></td><td data-l="Comment">40 °C + échauffement proportionnel aux vibrations + bruit.</td><td data-l="Réalité">Sonde de température sur le palier.</td></tr>
+<tr><td data-l="Partie">Radio LoRa</td><td data-l="Projet"><span class="tag sim">simulée</span> <code>radio.py</code></td><td data-l="Comment">Messages UDP locaux (127.0.0.1:1681). Le temps d'antenne est calculé, mais le duty cycle de 1 % n'est pas imposé.</td><td data-l="Réalité">Ondes 868 MHz (plan EU868), portée de plusieurs kilomètres.</td></tr>
+<tr><td data-l="Partie">Passerelle</td><td data-l="Projet"><span class="tag sim">simulée</span> <code>gateway_sim/</code></td><td data-l="Comment">Vrai protocole UDP Semtech ; RSSI et SNR tirés au hasard, pertes de trames optionnelles.</td><td data-l="Réalité">Passerelle LoRaWAN 8 canaux sur un point haut, reliée à Internet par 4G ou fibre.</td></tr>
+<tr><td data-l="Partie">ChirpStack + Gateway Bridge</td><td data-l="Projet"><span class="tag reel">vrai logiciel</span></td><td data-l="Comment">Lancé avec Docker pour la démo. Pendant le développement, <code>tests/faux_chirpstack.py</code> le remplace avec les mêmes contrôles (MIC, FCnt) et les mêmes topics.</td><td data-l="Réalité">Serveur de la société d'eau ou cloud.</td></tr>
+<tr><td data-l="Partie">Mosquitto</td><td data-l="Projet"><span class="tag reel">vrai logiciel</span></td><td data-l="Comment">Installé sous Windows, TLS 8883, mots de passe, ACL ; puis dans Docker.</td><td data-l="Réalité">Même serveur central.</td></tr>
+<tr><td data-l="Partie">Processor, InfluxDB, Grafana</td><td data-l="Projet"><span class="tag reel">vrais logiciels</span></td><td data-l="Comment">Le processor (règles, diagnostic) écrit dans InfluxDB ; Grafana lit InfluxDB et affiche le tableau de bord (tous deux dans Docker). L’IA est l’étape suivante.</td><td data-l="Réalité">Serveur central ; Grafana ouvert dans la salle de supervision ou sur le téléphone du technicien.</td></tr>
+</tbody></table></div>
+<div class="note">Seules les couches 1 et 2 (capteur, radio, passerelle) sont simulées, comme le permet le cahier des charges. Tout ce qui est à droite de la passerelle est un vrai logiciel, qui reçoit exactement les mêmes trames qu'avec du matériel réel.</div>
+</div></div>
+
+<script>
+{
+  const st = [
+    {x:110, n:"Capteur (pompe)", s:"simulé · node_sim/", r:["client LoRaWAN","pas de MQTT"], sim:true},
+    {x:445, n:"Passerelle", s:"simulée · gateway_sim/", r:["relais radio ↔ UDP","ne déchiffre rien"], sim:true},
+    {x:660, n:"ChirpStack", s:"serveur réseau LoRaWAN", r:["publisher · event/up","subscriber · command/down"]},
+    {x:850, n:"Mosquitto", s:"TLS :8883 · ACL", r:["broker MQTT","distribue les messages"], broker:true},
+    {x:1040, n:"Processor", s:"règles · diagnostic · IA", r:["subscriber · event/up","publisher · command/down"]}
+  ];
+  const ns = "http://www.w3.org/2000/svg";
+  const zone = x => x < 330 ? "tA" : x < 560 ? "tB" : "tC";
+  const g = document.getElementById("stations");
+  let h = "";
+  for (const p of st) {
+    const z = zone(p.x), dash = p.sim ? ' stroke-dasharray="8 6"' : "";
+    h += `<text class="${z}" x="${p.x}" y="104" font-size="13" font-weight="600" text-anchor="middle">${p.r[0]}</text>`;
+    h += `<text class="${z} m" x="${p.x}" y="122" font-size="13" text-anchor="middle">${p.r[1]}</text>`;
+    h += `<text class="${z}" x="${p.x}" y="168" font-size="17" font-weight="800" text-anchor="middle">${p.n}</text>`;
+    h += `<text class="${z} m" x="${p.x}" y="188" font-size="13" text-anchor="middle">${p.s}</text>`;
+    h += `<rect x="${p.x - 17}" y="231" width="34" height="88" rx="17" fill="var(--bg)" stroke="var(--ink)" stroke-width="5"${dash}/>`;
+    if (p.broker) h += `<circle cx="${p.x}" cy="275" r="7" fill="var(--amber)"/>`;
+  }
+  const bas = [
+    {x:1040, n:"InfluxDB", s:"mesures horodatées · port 8086"},
+    {x:850, n:"Grafana", s:"tableau de bord · port 3000"},
+    {x:660, n:"Techniciens", s:"alerte + pièce à changer"}
+  ];
+  for (const p of bas) {
+    h += `<circle cx="${p.x}" cy="440" r="15" fill="var(--bg)" stroke="var(--ink)" stroke-width="5"/>`;
+    h += `<text class="tC" x="${p.x}" y="482" font-size="17" font-weight="800" text-anchor="middle">${p.n}</text>`;
+    h += `<text class="tC m" x="${p.x}" y="501" font-size="13" text-anchor="middle">${p.s}</text>`;
+  }
+  g.innerHTML = h;
+  const f = document.getElementById("fleches");
+  let a = "";
+  for (const m of [250, 552, 755, 945]) {
+    const mx = m === 250 ? 330 : m;
+    a += `<path d="M${mx - 4} 250h1" stroke="var(--up)" stroke-width="10" marker-end="url(#aUp)"/>`;
+    a += `<path d="M${mx + 4} 300h-1" stroke="var(--down)" stroke-width="10" marker-end="url(#aDn)"/>`;
+  }
+  a += `<path d="M1040 360v1" stroke="var(--store)" stroke-width="10" marker-end="url(#aSt)"/>`;
+  f.innerHTML = a;
+}
+</script>
