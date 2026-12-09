@@ -1,0 +1,17 @@
+# Source de données Grafana créée automatiquement au démarrage.
+# Le jeton vient de la variable d'environnement INFLUXDB_TOKEN (docker-compose.yml).
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    uid: influxdb-vibralora
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: vibralora
+      defaultBucket: vibralora
+    secureJsonData:
+      token: $INFLUXDB_TOKEN

@@ -1,0 +1,10 @@
+# Charge automatiquement les tableaux de bord JSON du dossier config/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: VibraLoRa
+    folder: VibraLoRa
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
