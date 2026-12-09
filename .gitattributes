@@ -1,0 +1,7 @@
+# Fins de ligne : LF partout (les fichiers de config sont lus par des conteneurs Linux),
+# même quand le dépôt est cloné sous Windows. Seuls les scripts PowerShell restent en CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.pdf binary
+*.mat binary
