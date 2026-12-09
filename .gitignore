@@ -1,0 +1,24 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets : seul .env.example est publié
+.env
+
+# Certificats TLS et mots de passe générés localement (config/mosquitto/initialiser.ps1)
+config/mosquitto/certs/
+config/mosquitto/passwd
+
+# Données CWRU (téléchargées par data/download_cwru.py)
+data/cwru/
+
+# Modèle entraîné (régénéré par le notebook)
+*.pkl
+
+# Éditeur / système
+.vscode/settings.json
+Thumbs.db
+.DS_Store

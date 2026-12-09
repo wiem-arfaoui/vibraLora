@@ -1,0 +1,23 @@
+# Dépendances Python de VibraLoRa
+# Installation : python -m pip install -r requirements.txt
+# Versions testées avec Python 3.13 (Windows 11).
+
+# --- Calcul et traitement du signal ---
+numpy==2.5.5
+scipy==1.18.1
+pandas==3.1.1
+matplotlib==3.11.2
+
+# --- LoRaWAN (AES-128, AES-CMAC) ---
+pycryptodome==4.5.0
+
+# --- MQTT (couche 4) ---
+paho-mqtt==2.2.0
+
+# --- Tests et notebooks ---
+pytest==9.2.0
+ipykernel==7.4.0
+
+# --- Ajoutées plus tard (étapes suivantes) ---
+# scikit-learn      -> Random Forest
+# joblib            -> sauvegarde de modele.pkl
