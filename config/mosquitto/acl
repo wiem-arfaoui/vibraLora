@@ -1,0 +1,18 @@
+# Droits d'accès par utilisateur MQTT (ACL).
+# read = s'abonner, write = publier, readwrite = les deux.
+
+# Serveur réseau (ChirpStack, ou le faux ChirpStack en développement) :
+# publie les uplinks, reçoit les ordres de downlink.
+user chirpstack
+topic readwrite application/#
+topic readwrite eu868/gateway/#
+
+# Application de traitement (couche 4) :
+# lit les événements des capteurs, ne peut publier QUE des ordres de downlink.
+user processor
+topic read application/+/device/+/event/#
+topic write application/+/device/+/command/down
+
+# Outils de supervision (MQTT Explorer, tableau de bord) : lecture seule.
+user lecteur
+topic read application/#

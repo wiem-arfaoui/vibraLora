@@ -1,0 +1,173 @@
+# VibraLoRa : serveurs du projet (couche 3).
+#   docker compose up -d        → démarre tout
+#   docker compose ps           → état des conteneurs
+#   docker compose logs -f chirpstack
+#   docker compose down         → arrête (les données restent dans les volumes)
+#
+# Les secrets (mots de passe) sont lus dans .env, jamais écrits ici.
+# Le capteur et la passerelle simulés tournent HORS Docker (python sur le PC) :
+# la passerelle envoie l'UDP Semtech sur localhost:1700.
+
+name: vibralora
+
+services:
+
+  # --- Broker MQTT, sécurisé (TLS 8883 + mot de passe + ACL) ---------------
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    ports:
+      - "8883:8883"
+    volumes:
+      - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./config/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./config/mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./config/mosquitto/certs:/mosquitto/config/certs:ro
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- Base de données de ChirpStack (appareils, clés, FCnt) ---------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chirpstack
+      POSTGRES_PASSWORD: ${POSTGRES_MOT_DE_PASSE}
+      POSTGRES_DB: chirpstack
+    volumes:
+      - ./config/postgresql:/docker-entrypoint-initdb.d:ro
+      - postgresql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chirpstack"]
+      interval: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # --- Cache de ChirpStack (déduplication, sessions, files de downlinks) ---
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 300 1 --maxmemory 64mb
+    volumes:
+      - redis:/data
+    deploy:
+      resources:
+        limits:
+          memory: 96M
+
+  # --- Serveur réseau LoRaWAN : Join, déchiffrement, MIC, FCnt, downlinks ---
+  chirpstack:
+    image: chirpstack/chirpstack:4
+    restart: unless-stopped
+    command: -c /etc/chirpstack
+    environment:
+      POSTGRES_MOT_DE_PASSE: ${POSTGRES_MOT_DE_PASSE}
+      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET}
+      MQTT_CHIRPSTACK_MOT_DE_PASSE: ${MQTT_CHIRPSTACK_MOT_DE_PASSE}
+    volumes:
+      - ./config/chirpstack/chirpstack.toml:/etc/chirpstack/chirpstack.toml:ro
+      - ./config/chirpstack/region_eu868.toml:/etc/chirpstack/region_eu868.toml:ro
+      - ./config/mosquitto/certs/ca.crt:/etc/chirpstack/certs/ca.crt:ro
+    ports:
+      - "8080:8080"            # interface web : http://localhost:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mosquitto:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # --- Traducteur UDP Semtech (port 1700) <-> MQTT -------------------------
+  gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    restart: unless-stopped
+    environment:
+      INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${MQTT_CHIRPSTACK_MOT_DE_PASSE}
+    volumes:
+      - ./config/chirpstack/chirpstack-gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro
+      - ./config/mosquitto/certs/ca.crt:/etc/chirpstack-gateway-bridge/certs/ca.crt:ro
+    ports:
+      - "1700:1700/udp"        # la passerelle simulée envoie ici
+    depends_on:
+      - mosquitto
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- API REST de ChirpStack (tests Postman, script de provisionnement) ---
+  rest-api:
+    image: chirpstack/chirpstack-rest-api:4
+    restart: unless-stopped
+    command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
+    ports:
+      - "8090:8090"            # http://localhost:8090
+    depends_on:
+      - chirpstack
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- Base de séries temporelles : mesures écrites par le processor ------
+  influxdb:
+    image: influxdb:2.7-alpine
+    restart: unless-stopped
+    environment:
+      # Création automatique au premier démarrage (organisation, bucket, jeton)
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_MOT_DE_PASSE}
+      DOCKER_INFLUXDB_INIT_ORG: vibralora
+      DOCKER_INFLUXDB_INIT_BUCKET: vibralora
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN}
+    volumes:
+      - influxdb:/var/lib/influxdb2
+    ports:
+      - "8086:8086"            # http://localhost:8086 (interface InfluxDB)
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+
+  # --- Tableau de bord (couche 5) : http://localhost:3000 ------------------
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_MOT_DE_PASSE}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"     # connexion obligatoire
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/vibralora.json
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}       # utilisé par la source de données
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - influxdb
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  postgresql:
+  redis:
+  influxdb:
+  grafana:

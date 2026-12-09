@@ -1,0 +1,43 @@
+# Configuration du serveur réseau ChirpStack v4 (conteneur "chirpstack").
+# Les valeurs $NOM sont remplacées par les variables d'environnement,
+# elles-mêmes lues dans .env par docker compose : aucun secret dans ce fichier.
+
+[logging]
+  level="info"
+
+# Base de données : appareils, clés, compteurs de trames (FCnt)...
+[postgresql]
+  dsn="postgres://chirpstack:$POSTGRES_MOT_DE_PASSE@postgres/chirpstack?sslmode=disable"
+  max_open_connections=10
+  min_idle_connections=0
+
+# Cache : déduplication des trames, sessions, files de downlinks
+[redis]
+  servers=["redis://redis/"]
+  tls_enabled=false
+  cluster=false
+
+[network]
+  net_id="000000"
+  enabled_regions=["eu868"]      # plan de fréquences utilisé en Tunisie
+  # Une même trame reçue par plusieurs passerelles est regroupée pendant ce délai.
+  deduplication_delay="200ms"
+
+# Interface web + API gRPC (port 8080)
+[api]
+  bind="0.0.0.0:8080"
+  secret="$CHIRPSTACK_API_SECRET"
+
+# Intégration MQTT : c'est ici que ChirpStack publie les uplinks déchiffrés
+# (application/{id}/device/{devEui}/event/up) et lit les ordres de downlink.
+[integration]
+  enabled=["mqtt"]
+
+  [integration.mqtt]
+    server="ssl://mosquitto:8883/"
+    username="chirpstack"
+    password="$MQTT_CHIRPSTACK_MOT_DE_PASSE"
+    ca_cert="/etc/chirpstack/certs/ca.crt"   # vérifie le certificat du broker
+    client_id="chirpstack-integration"
+    json=true
+    qos=0

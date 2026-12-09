@@ -1,0 +1,31 @@
+# ChirpStack Gateway Bridge (conteneur "gateway-bridge").
+# Rôle : traducteur. Il reçoit l'UDP Semtech de la passerelle (port 1700)
+# et le republie en MQTT sur eu868/gateway/... pour ChirpStack (et inversement
+# pour les downlinks). Le mot de passe MQTT arrive par la variable
+# d'environnement INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD (docker-compose.yml).
+
+[general]
+  log_level=4   # 4 = info
+
+[backend]
+  type="semtech_udp"
+
+  [backend.semtech_udp]
+    udp_bind="0.0.0.0:1700"
+
+[integration]
+  marshaler="protobuf"   # format attendu par ChirpStack v4
+
+  [integration.mqtt]
+    event_topic_template="eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+    state_topic_template="eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+    command_topic_template="eu868/gateway/{{ .GatewayID }}/command/#"
+
+    [integration.mqtt.auth]
+      type="generic"
+
+      [integration.mqtt.auth.generic]
+        servers=["ssl://mosquitto:8883"]
+        username="chirpstack"
+        ca_cert="/etc/chirpstack-gateway-bridge/certs/ca.crt"
+        client_id="gateway-bridge"
