@@ -5,6 +5,8 @@ Pour chaque pompe :
                        ou ALERTE : demander le mode diagnostic (downlink) ;
 - fragment (FPort 2) -> réassemblage -> bloc complet : diagnostic
                        (enveloppe + FFT) -> résultat transmis aux règles.
+                       Bloc avec quelques fragments perdus (≤ 4) : diagnostic
+                       quand même (trous remplis de zéros) ; sinon, nouvelle demande.
 
 Ce module ne fait ni MQTT ni InfluxDB : il renvoie des « mesures » à
 enregistrer et des « downlinks » à envoyer. main.py s'occupe du transport.
@@ -26,6 +28,10 @@ FPORT_FRAGMENT = 2
 FREQ_ECHANTILLONNAGE = 12_000
 VITESSE_PAR_DEFAUT = 1797  # tr/min (charge 0 HP)
 
+# Radio : des fragments peuvent se perdre en route.
+MAX_FRAGMENTS_PERDUS = 4    # jusqu'à 4 sur 41 (~10 %) : on diagnostique quand même
+RESUMES_SANS_REPONSE = 3    # résumés reçus sans aucun fragment -> on redemande le bloc
+
 log = logging.getLogger("traitement")
 
 
@@ -37,6 +43,7 @@ class Pompe:
     regles: MoteurRegles = field(default_factory=MoteurRegles)
     reassembleur: Reassembleur = field(default_factory=Reassembleur)
     diagnostic_demande: bool = False
+    resumes_depuis_demande: int = 0      # résumés reçus depuis la demande de diagnostic
     dernier_diagnostic: dict | None = None
 
 
@@ -98,26 +105,48 @@ class Traitement:
         if decision.changement:
             log.info("%s : %s (%s)", pompe.nom, decision.etat, ", ".join(decision.motifs))
 
-        # Un résumé reçu pendant un diagnostic = le capteur a fini son bloc.
-        # S'il manque des fragments, ils ont été perdus : on pourra redemander.
-        if pompe.diagnostic_demande and pompe.reassembleur.manquants():
-            log.warning("%s : bloc incomplet, fragments perdus %s", pompe.nom, pompe.reassembleur.manquants())
-            pompe.diagnostic_demande = False
+        if pompe.diagnostic_demande:
+            self._verifier_bloc(pompe, resultat)
 
         besoin_diagnostic = decision.etat in (SURVEILLANCE, ALERTE) and pompe.dernier_diagnostic is None
         if besoin_diagnostic and not pompe.diagnostic_demande:
             log.info("%s : demande du mode diagnostic", pompe.nom)
             resultat.downlinks.append((dev_eui, FPORT_COMMANDE, CMD_MODE_DIAGNOSTIC))
             pompe.diagnostic_demande = True
+            pompe.resumes_depuis_demande = 0
         if decision.etat not in (SURVEILLANCE, ALERTE):
             pompe.dernier_diagnostic = None   # retour à la normale : nouvel épisode possible
 
     # --- Mode diagnostic --------------------------------------------------------
 
+    def _verifier_bloc(self, pompe: Pompe, resultat: Resultat):
+        """Un résumé arrive alors qu'un diagnostic est attendu.
+
+        Le capteur n'envoie un résumé qu'après son dernier fragment : si des
+        fragments manquent, ils ont été perdus en route (radio).
+        """
+        reassembleur = pompe.reassembleur
+        perdus = reassembleur.manquants()
+        if perdus and len(perdus) <= MAX_FRAGMENTS_PERDUS:
+            log.warning("%s : %d fragment(s) perdu(s) %s, diagnostic quand même", pompe.nom, len(perdus), perdus)
+            self._diagnostiquer(pompe, reassembleur.completer(), resultat, len(perdus))
+        elif perdus:
+            log.warning("%s : bloc abandonné, %d fragments perdus : nouvelle demande", pompe.nom, len(perdus))
+            reassembleur.vider()
+            pompe.diagnostic_demande = False
+        else:
+            # Aucun fragment reçu : l'ordre met un uplink à arriver ; s'il est perdu, on redemande
+            pompe.resumes_depuis_demande += 1
+            if pompe.resumes_depuis_demande >= RESUMES_SANS_REPONSE:
+                log.warning("%s : aucun fragment reçu, nouvelle demande", pompe.nom)
+                pompe.diagnostic_demande = False
+
     def _traiter_fragment(self, pompe: Pompe, donnees: bytes, resultat: Resultat):
         signal = pompe.reassembleur.ajouter(donnees)
-        if signal is None:
-            return
+        if signal is not None:
+            self._diagnostiquer(pompe, signal, resultat)
+
+    def _diagnostiquer(self, pompe: Pompe, signal, resultat: Resultat, fragments_perdus: int = 0):
         diag = diagnostiquer(signal, FREQ_ECHANTILLONNAGE, pompe.vitesse)
         pompe.diagnostic_demande = False
         pompe.dernier_diagnostic = diag
@@ -126,7 +155,8 @@ class Traitement:
 
         decision = pompe.regles.signaler_diagnostic(diag["defaut_trouve"])
         resultat.mesures.append(("diagnostic", {"pompe": pompe.nom},
-                                 {"defaut": diag["defaut"], **{f"rapport_{k}": v for k, v in diag["rapports"].items()}}))
+                                 {"defaut": diag["defaut"], "fragments_perdus": fragments_perdus,
+                                  **{f"rapport_{k}": v for k, v in diag["rapports"].items()}}))
         resultat.spectres.append((pompe.nom, diag))
         if decision is not None:
             resultat.mesures += mesures_etat(pompe.nom, decision)

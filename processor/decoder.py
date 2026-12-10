@@ -72,8 +72,28 @@ class Reassembleur:
         if len(self.fragments) < self.total:
             return None
         signal = np.concatenate([self.fragments[i] for i in range(self.total)])
-        self.bloc, self.fragments = None, {}
+        self.vider()
         return signal
+
+    def completer(self) -> np.ndarray | None:
+        """Bloc incomplet : remplace chaque fragment perdu par des zéros.
+
+        Un trou de 100 échantillons ne représente que 2,4 % d'un bloc de
+        41 fragments : les pics BPFO/BPFI restent visibles dans le spectre
+        d'enveloppe. On peut donc diagnostiquer quand même, au lieu de
+        redemander tout le bloc (et de risquer de perdre encore un fragment).
+        Renvoie None s'il n'y a aucun fragment.
+        """
+        if not self.fragments:
+            return None
+        taille = max(len(e) for e in self.fragments.values())
+        morceaux = [self.fragments.get(i, np.zeros(taille)) for i in range(self.total)]
+        self.vider()
+        return np.concatenate(morceaux)
+
+    def vider(self) -> None:
+        """Oublie le bloc en cours."""
+        self.bloc, self.total, self.fragments = None, 0, {}
 
     def manquants(self) -> list[int]:
         """Numéros des fragments pas encore reçus pour le bloc en cours."""

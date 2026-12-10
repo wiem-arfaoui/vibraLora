@@ -65,4 +65,6 @@ node_sim/, gateway_sim/, processor/, dashboard/, notebooks/, tests/ (pytest + at
 - Phase 4 (8–10 déc) : README, rapport (≤ 30 pages, 8 parties), slides, vidéo, ZIP
 
 ## État actuel
-Conception terminée, aucun code écrit. Prochaine étape : Phase 0 puis docker-compose.yml.
+Couches 1 à 5 réalisées et testées de bout en bout (55 tests pytest, simulation complète 28/28,
+collection Postman 21/21, attaques rejetées). Diagnostic tolérant aux fragments perdus (≤ 4 sur 41).
+Reste : IA Random Forest (processor/ml.py, modele.pkl), conçue mais pas encore implémentée.

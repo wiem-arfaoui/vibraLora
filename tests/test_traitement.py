@@ -58,11 +58,16 @@ def test_boucle_adaptative_jusqu_au_diagnostic():
         traitement.traiter_uplink(evenement(1, resume(), i))
 
     # Le RMS monte : SURVEILLANCE -> une seule demande de mode diagnostic
-    downlinks, alarmes = [], []
-    for i in range(10, 20):
+    # (encore 2 résumés reçus le temps que l'ordre arrive au capteur : pas de doublon)
+    downlinks, alarmes, apres_demande = [], [], 0
+    for i in range(10, 30):
         r = traitement.traiter_uplink(evenement(1, resume(rms=0.10), i))
         downlinks += r.downlinks
         alarmes += [c["etat"] for nom, _, c in r.mesures if nom == "alarme"]
+        if downlinks:
+            apres_demande += 1
+            if apres_demande == 3:
+                break
     assert etat(r) == SURVEILLANCE
     assert downlinks == [(DEV_EUI, FPORT_COMMANDE, CMD_MODE_DIAGNOSTIC)]
 
@@ -77,6 +82,50 @@ def test_boucle_adaptative_jusqu_au_diagnostic():
     assert r.spectres and r.spectres[0][0] == "pompe1"
     assert alarmes == [SURVEILLANCE]
     assert [c["etat"] for nom, _, c in r.mesures if nom == "alarme"] == [ALERTE]
+
+
+def pompe_en_surveillance():
+    """Traitement dont la pompe vient de demander le mode diagnostic."""
+    traitement = Traitement()
+    for i in range(10):
+        traitement.traiter_uplink(evenement(1, resume(), i))
+    for i in range(10, 20):
+        if traitement.traiter_uplink(evenement(1, resume(rms=0.10), i)).downlinks:
+            return traitement                 # demande envoyée : on s'arrête là
+    raise AssertionError("aucune demande de diagnostic")
+
+
+def test_quelques_fragments_perdus_diagnostic_quand_meme():
+    traitement = pompe_en_surveillance()
+    fragments = fragmenter(signal_roulement(frequences_defaut(1797)["BPFO"]), numero_bloc=1)
+    perdus = {5, 20, 40}                      # dont le dernier fragment
+    for i, f in enumerate(fragments):
+        if i not in perdus:
+            traitement.traiter_uplink(evenement(2, f))
+    # Le résumé suivant montre que le bloc est fini : diagnostic avec 3 trous
+    r = traitement.traiter_uplink(evenement(1, resume(rms=0.10)))
+    diagnostic = [c for nom, _, c in r.mesures if nom == "diagnostic"][0]
+    assert diagnostic["defaut"] == "bague_ext" and diagnostic["fragments_perdus"] == 3
+    assert etat(r) == ALERTE
+    assert r.downlinks == []                  # pas de nouvelle demande
+
+
+def test_trop_de_fragments_perdus_nouvelle_demande():
+    traitement = pompe_en_surveillance()
+    fragments = fragmenter(signal_roulement(frequences_defaut(1797)["BPFO"]), numero_bloc=1)
+    for f in fragments[::2]:                  # un fragment sur deux perdu
+        traitement.traiter_uplink(evenement(2, f))
+    r = traitement.traiter_uplink(evenement(1, resume(rms=0.10)))
+    assert not [nom for nom, _, _ in r.mesures if nom == "diagnostic"]
+    assert r.downlinks == [(DEV_EUI, FPORT_COMMANDE, CMD_MODE_DIAGNOSTIC)]
+
+
+def test_aucun_fragment_recu_nouvelle_demande():
+    traitement = pompe_en_surveillance()      # l'ordre a été perdu : aucun fragment
+    downlinks = []
+    for _ in range(3):
+        downlinks += traitement.traiter_uplink(evenement(1, resume(rms=0.10))).downlinks
+    assert downlinks == [(DEV_EUI, FPORT_COMMANDE, CMD_MODE_DIAGNOSTIC)]
 
 
 def test_mesures_reseau():

@@ -60,6 +60,19 @@ def test_fragment_perdu_bloc_incomplet():
     assert reassembleur.manquants() == [10]
 
 
+def test_completer_remplit_les_trous_de_zeros():
+    signal = bloc_test()
+    fragments = fragmenter(signal, numero_bloc=4)
+    reassembleur = Reassembleur()
+    for f in fragments[:10] + fragments[11:]:   # le fragment 10 est perdu
+        reassembleur.ajouter(f)
+    complet = reassembleur.completer()
+    assert len(complet) == TAILLE_BLOC
+    assert np.all(complet[1000:1100] == 0)      # le trou
+    assert np.max(np.abs(complet[:1000] - signal[:1000])) <= 0.5 / ECHELLE + 1e-12
+    assert reassembleur.manquants() == []       # bloc oublié après usage
+
+
 def test_nouveau_bloc_remplace_bloc_incomplet():
     reassembleur = Reassembleur()
     for f in fragmenter(bloc_test(), numero_bloc=1)[:5]:
